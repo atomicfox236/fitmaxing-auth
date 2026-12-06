@@ -30,18 +30,10 @@
 
   <section id="email" hidden>
     <h1>Connect FitMaxing</h1>
-    <p>Sign in with the email you use in FitMaxing. We'll email you a code.</p>
+    <p>Sign in with the email and password you set in FitMaxing (Settings → Claude connection).</p>
     <form id="emailForm">
-      <input id="emailInput" type="email" autocomplete="email" placeholder="you@example.com" required>
-      <button class="primary" type="submit">Email me a code</button>
-    </form>
-  </section>
-
-  <section id="code" hidden>
-    <h1>Enter the code</h1>
-    <p>Check your email for a code from FitMaxing.</p>
-    <form id="codeForm">
-      <input id="codeInput" inputmode="numeric" autocomplete="one-time-code" placeholder="Code" required>
+      <input id="emailInput" type="email" autocomplete="username" placeholder="you@example.com" required>
+      <input id="passwordInput" type="password" autocomplete="current-password" placeholder="Password" required>
       <button class="primary" type="submit">Sign in</button>
     </form>
   </section>
@@ -70,9 +62,8 @@
   const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: "pkce" } });
   const id = new URLSearchParams(location.search).get("authorization_id");
   const $ = (x) => document.getElementById(x);
-  const show = (name) => { for (const s of ["loading", "email", "code", "consent"]) $(s).hidden = s !== name; };
+  const show = (name) => { for (const s of ["loading", "email", "consent"]) $(s).hidden = s !== name; };
   const fail = (m) => { $("err").textContent = m; };
-  let email = "";
 
   async function consent() {
     const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(id);
@@ -93,15 +84,7 @@
 
   $("emailForm").onsubmit = async (e) => {
     e.preventDefault(); fail("");
-    email = $("emailInput").value.trim();
-    // shouldCreateUser: false — only the account FitMaxing already signed up can connect.
-    const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
-    if (error) return fail(error.message);
-    show("code");
-  };
-  $("codeForm").onsubmit = async (e) => {
-    e.preventDefault(); fail("");
-    const { error } = await supabase.auth.verifyOtp({ email, token: $("codeInput").value.trim(), type: "email" });
+    const { error } = await supabase.auth.signInWithPassword({ email: $("emailInput").value.trim(), password: $("passwordInput").value });
     if (error) return fail(error.message);
     await consent();
   };
