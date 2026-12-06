@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Connect FitMaxing</title>
+<style>
+  :root { --bg:#EDF0F5; --card:rgba(255,255,255,.82); --text:#0B1220; --muted:#5B6577; --accent:#2563EB; --warn:#DC2626; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0A0E16; --card:rgba(28,34,46,.78); --text:#EEF2F8; --muted:#97A1B3; --accent:#5B8CFF; --warn:#F87171; } }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--text);
+         font:16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; padding:20px; }
+  .card { width:100%; max-width:380px; background:var(--card); border-radius:24px; padding:28px; box-shadow:0 10px 40px rgba(0,0,0,.08); }
+  h1 { font-size:24px; font-weight:800; margin:0 0 6px; }
+  p { color:var(--muted); margin:0 0 18px; }
+  input { width:100%; font:inherit; font-size:18px; padding:12px 16px; border-radius:14px; border:1px solid rgba(127,127,127,.3);
+          background:transparent; color:var(--text); margin-bottom:12px; }
+  button { width:100%; min-height:48px; font:inherit; font-weight:700; border:0; border-radius:999px; cursor:pointer; margin-top:4px; }
+  .primary { background:var(--accent); color:#fff; }
+  .secondary { background:rgba(127,127,127,.15); color:var(--text); }
+  .err { color:var(--warn); min-height:1.4em; margin:8px 0 0; font-size:14px; }
+  ul { color:var(--muted); padding-left:20px; margin:0 0 18px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main class="card">
+  <section id="loading"><h1>FitMaxing</h1><p>Loading…</p></section>
+
+  <section id="email" hidden>
+    <h1>Connect FitMaxing</h1>
+    <p>Sign in with the email you use in FitMaxing. We'll email you a code.</p>
+    <form id="emailForm">
+      <input id="emailInput" type="email" autocomplete="email" placeholder="you@example.com" required>
+      <button class="primary" type="submit">Email me a code</button>
+    </form>
+  </section>
+
+  <section id="code" hidden>
+    <h1>Enter the code</h1>
+    <p>Check your email for a code from FitMaxing.</p>
+    <form id="codeForm">
+      <input id="codeInput" inputmode="numeric" autocomplete="one-time-code" placeholder="Code" required>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <section id="consent" hidden>
+    <h1>Allow <span id="clientName">Claude</span>?</h1>
+    <p>It will be able to:</p>
+    <ul>
+      <li>See your food log, saved foods, weigh-ins, targets and workouts</li>
+      <li>Add, edit and delete food entries, weigh-ins and saved foods</li>
+    </ul>
+    <button class="primary" id="allow">Allow</button>
+    <button class="secondary" id="deny">Don't allow</button>
+  </section>
+
+  <p class="err" id="err"></p>
+</main>
+
+<script type="module">
+  import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+  // Filled in at deploy time. The publishable (anon) key is meant to be public; row-level security protects the data.
+  const SUPABASE_URL = "https://cikprsvdhphatpkvkeph.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_gNHRiQRTgNWx74KRtBLyfw_3N9ERQn-";
+
+  const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { flowType: "pkce" } });
+  const id = new URLSearchParams(location.search).get("authorization_id");
+  const $ = (x) => document.getElementById(x);
+  const show = (name) => { for (const s of ["loading", "email", "code", "consent"]) $(s).hidden = s !== name; };
+  const fail = (m) => { $("err").textContent = m; };
+  let email = "";
+
+  async function consent() {
+    const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(id);
+    if (error) return fail(error.message);
+    if (!("authorization_id" in data) && data.redirect_url) return location.replace(data.redirect_url); // already allowed
+    $("clientName").textContent = data.client?.name || "Claude";
+    show("consent");
+  }
+
+  async function decide(allow) {
+    fail("");
+    const { data, error } = allow
+      ? await supabase.auth.oauth.approveAuthorization(id)
+      : await supabase.auth.oauth.denyAuthorization(id);
+    if (error) return fail(error.message);
+    location.replace(data.redirect_url);
+  }
+
+  $("emailForm").onsubmit = async (e) => {
+    e.preventDefault(); fail("");
+    email = $("emailInput").value.trim();
+    // shouldCreateUser: false — only the account FitMaxing already signed up can connect.
+    const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    if (error) return fail(error.message);
+    show("code");
+  };
+  $("codeForm").onsubmit = async (e) => {
+    e.preventDefault(); fail("");
+    const { error } = await supabase.auth.verifyOtp({ email, token: $("codeInput").value.trim(), type: "email" });
+    if (error) return fail(error.message);
+    await consent();
+  };
+  $("allow").onclick = () => decide(true);
+  $("deny").onclick = () => decide(false);
+
+  if (!id) { show("email"); fail("This page opens from Claude when you add the FitMaxing connector."); $("emailForm").hidden = true; }
+  else {
+    const { data } = await supabase.auth.getSession();
+    if (data.session) await consent(); else show("email");
+  }
+</script>
+</body>
+</html>
