@@ -29,12 +29,13 @@
   <section id="loading"><h1>FitMaxing</h1><p>Loading…</p></section>
 
   <section id="email" hidden>
-    <h1>Connect FitMaxing</h1>
-    <p>Sign in with the email and password you set in FitMaxing (Settings → Claude connection).</p>
+    <h1>Sign in to FitMaxing</h1>
+    <p>Use your <b>FitMaxing</b> email and password, <b>not your Claude login</b>.</p>
+    <p>No FitMaxing account yet? Make one in the app first: Settings → Claude connection.</p>
     <form id="emailForm">
-      <input id="emailInput" type="email" autocomplete="username" placeholder="you@example.com" required>
-      <input id="passwordInput" type="password" autocomplete="current-password" placeholder="Password" required>
-      <button class="primary" type="submit">Sign in</button>
+      <input id="emailInput" type="email" autocomplete="username" placeholder="FitMaxing email" required>
+      <input id="passwordInput" type="password" autocomplete="current-password" placeholder="FitMaxing password" required>
+      <button class="primary" type="submit">Sign in to FitMaxing</button>
     </form>
   </section>
 
@@ -85,7 +86,8 @@
   $("emailForm").onsubmit = async (e) => {
     e.preventDefault(); fail("");
     const { error } = await supabase.auth.signInWithPassword({ email: $("emailInput").value.trim(), password: $("passwordInput").value });
-    if (error) return fail(error.message);
+    if (error) return fail(error.code === "invalid_credentials"
+      ? "That isn't a FitMaxing account, or the password is wrong. Your Claude login won't work here." : error.message);
     await consent();
   };
   $("allow").onclick = () => decide(true);
